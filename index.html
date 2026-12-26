@@ -58,7 +58,7 @@ function medir() {
   img = og.createImageData(off.width, off.height);
   buf = new Uint32Array(img.data.buffer);
   zb = new Float32Array(buf.length);
-  dot = Math.max(1, Math.round(1.8 * U * D));
+  dot = Math.max(1, Math.ceil(1.9 * U * D));
 }
 
 const cl = x => x < 0 ? 0 : x > 1 ? 1 : x;
