@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Una carta para ti</title>
+<meta name="claude:search" content="Carta de amor animada hecha con miles de puntos: un sobre color vino con sello de corazón se abre, la carta sale y se escribe sola, luego se deshace en partículas que forman un lirio rojo vino y rosa que florece. Fondo negro con pétalos cayendo y el código de la animación corriendo abajo. Se toca para abrir y se puede repetir.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&display=swap">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:#080305;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+button{position:fixed;left:50%;transform:translateX(-50%);font:700 17px "Courier Prime",Courier,monospace;color:#ffd3df;cursor:pointer;border:0;background:none;touch-action:manipulation}
+#open{inset:0;transform:none;width:100%;padding-top:min(66vh,120vw)}
+#again{bottom:max(18px,env(safe-area-inset-bottom));min-height:46px;padding:0 24px;border-radius:99px;background:#5c1029}
+button:focus-visible{outline:2px solid #ff9dbb;outline-offset:-6px}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="Un sobre con una carta de amor que se convierte en un lirio"></canvas>
+<button id="open">Toca para abrir</button>
+<button id="again" hidden>Verla otra vez</button>
+<script id="src">
+// ===== PERSONALIZA AQUÍ =====
+const CARTA = [
+  "Si pudieras verte",
+  "como te veo,",
+  "entenderías por qué",
+  "estoy tan enamorado",
+  "de ti,"
+];
+const CIERRE = "Te amo";
+const FINAL = "while (true) teAmo();";
+// ============================
+{
+// momentos de la historia, en segundos
+const ABRE = 0, SALE = 0.8, ESCRIBE = 2.5, LETRAS = 17;
+const total = CARTA.join("").length + CIERRE.length;
+const VUELA = ESCRIBE + total / LETRAS + 3.2;
+const FLORECE = VUELA + 2.0, FIN = FLORECE + 5;
+
+const cv = document.getElementById("c"), g = cv.getContext("2d");
+const off = document.createElement("canvas"), og = off.getContext("2d");
+const tiny = document.createElement("canvas"), tg = tiny.getContext("2d");
+let W, H, D, U, OX, OY, img, buf, zb, dot;
+
+function medir() {
+  D = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  U = Math.min(W / 390, H / 760, 1.7);
+  OX = W / 2; OY = H * 0.36;
+  cv.width = off.width = Math.round(W * D);
+  cv.height = off.height = Math.round(H * D);
+  tiny.width = Math.ceil(cv.width / 10);
+  tiny.height = Math.ceil(cv.height / 10);
+  img = og.createImageData(off.width, off.height);
+  buf = new Uint32Array(img.data.buffer);
+  zb = new Float32Array(buf.length);
+  dot = Math.max(1, Math.round(1.8 * U * D));
+}
+
+const cl = x => x < 0 ? 0 : x > 1 ? 1 : x;
+const suave = x => (x = cl(x), x * x * (3 - 2 * x));
+const mix = (a, b, k) => a + (b - a) * k;
+let sem = 7;
+const azar = () => (sem = (sem * 16807) % 2147483647) / 2147483647;
+
+// un punto de luz, respetando qué está enfrente
+function punto(x, y, z, r, gr, b) {
+  const px = Math.round((OX + x * U) * D), py = Math.round((OY - y * U) * D);
+  if (px < 0 || py < 0 || px + dot > off.width || py + dot > off.height) return;
+  const c = (255 << 24) | (Math.min(255, b) << 16) | (Math.min(255, gr) << 8) | Math.min(255, r);
+  for (let j = 0; j < dot; j++) {
+    let k = (py + j) * off.width + px;
+    for (let i = 0; i < dot; i++, k++) if (z > zb[k]) { zb[k] = z; buf[k] = c; }
+  }
+}
+
+// ---------- el sobre y la carta ----------
+const EW = 150, EH = 95, LW = 136, LH = 322, P = 1.9;
+const sobre = []; // [parte, x, y, r, g, b]
+const enCorazon = (x, y) => { const q = x * x + y * y - 1; return q * q * q - x * x * y * y * y < 0; };
+for (let y = 0; y < LH; y += P) for (let x = -LW; x <= LW; x += P) {
+  const borde = Math.min(LW - Math.abs(x), y, LH - y);
+  const s = (borde > 6 && borde < 8 ? 0.8 : 1) * (0.94 + azar() * 0.06);
+  sobre.push([0, x, y, 250 * s, 236 * s, 226 * s]);
+}
+for (let y = -EH; y <= EH; y += P) for (let x = -EW; x <= EW; x += P) {
+  const k = 1 - Math.abs(x) / EW, t = 0.92 + azar() * 0.14;
+  if (y > EH - 64) sobre.push([1, x, y, 62 * t, 12 * t, 28 * t]);
+  if (y < EH - 60 * k) {
+    const d = y + EH - 92 * k, s = (d < 0 ? 1.08 : 0.86) * (Math.abs(d) < 2.4 ? 0.62 : 1) * t;
+    sobre.push([2, x, y, 158 * s, 38 * s, 72 * s]);
+  }
+}
+for (let d = 0; d <= 108; d += P) for (let x = -EW; x <= EW; x += P) {
+  const m = EW * (1 - d / 108) - Math.abs(x);
+  if (m < 0) continue;
+  const s = (m < 4 ? 0.62 : 1) * (0.94 + azar() * 0.12);
+  sobre.push([3, x, d, 178 * s, 46 * s, 84 * s]);
+}
+for (let y = -24; y <= 24; y += 1.7) for (let x = -24; x <= 24; x += 1.7)
+  if (enCorazon(x / 18, y / 18)) {
+    const s = 0.86 + 0.2 * cl(0.5 + (y - x) / 30);
+    sobre.push([4, x, 98 - y, 255 * s, 168 * s, 192 * s]);
+  }
+const NS = sobre.length;
+
+// ---------- el lirio ----------
+const V = [112, 8, 38], F = [158, 18, 60], R = [240, 138, 172];
+const flor = []; // [parte, a, b, c, r, g, b]
+const anchoP = u => Math.pow(Math.sin(Math.PI * Math.pow(0.03 + 0.965 * u, 0.86)), 0.8);
+for (let p = 0; p < 6; p++) {
+  const n = p & 1 ? 9600 : 7000;
+  for (let i = 1; i <= n; i++) {
+    const u = (i * 0.7548776662) % 1, q = ((i * 0.5698402910) % 1) * 2 - 1, w = anchoP(u);
+    if (Math.abs(q) > w) continue;
+    const v = q / w, e = Math.abs(v);
+    let a = cl(Math.pow(e, 1.35) * 0.98 + u * 0.2 - 0.12), c = a < 0.5 ? V.map((k, j) => mix(k, F[j], a * 2)) : F.map((k, j) => mix(k, R[j], a * 2 - 1));
+    // pecas típicas del lirio
+    const pe = Math.sin(u * 61 + p) * Math.sin(v * 13 + u * 23 + p * 2);
+    if (pe > 0.62 && u > 0.14 && u < 0.62 && e < 0.72) c = [92, 6, 34];
+    if (e < 0.05) c = c.map(k => k * 0.72);
+    flor.push([0, p, u, v, c[0], c[1], c[2]]);
+  }
+}
+for (let s = 0; s < 7; s++) for (let i = 0; i < 420; i++) {
+  const u = i / 420, a = azar() * 6.283;
+  flor.push([1, s, u, a, s ? 238 : 255, s ? 150 : 190, s ? 176 : 205]);
+}
+for (let s = 1; s < 7; s++) for (let i = 0; i < 330; i++) {
+  const a = azar() * 2 - 1, b = azar() * 6.283, t = 0.8 + azar() * 0.4;
+  flor.push([2, s, a, b, 150 * t, 44 * t, 26 * t]);
+}
+for (let i = 0; i < 9000; i++) flor.push([3, (i * 0.7548776662) % 1, ((i * 0.569840291) % 1) * 6.283, 0, 70, 140, 84]);
+const HOJAS = [[-1, 0.42, 112, 0.75], [1, 0.3, 118, 0.6], [-1, 0.16, 96, 0.35], [1, 0.1, 74, 0.2]];
+HOJAS.forEach((h, k) => {
+  for (let i = 1; i < 3400; i++) {
+    const u = (i * 0.7548776662) % 1, q = ((i * 0.569840291) % 1) * 2 - 1, w = Math.pow(Math.sin(Math.PI * Math.pow(0.02 + u * 0.975, 0.8)), 0.9);
+    if (Math.abs(q) > w) continue;
+    const s = (Math.abs(q / w) < 0.09 ? 1.3 : 0.75 + q * 0.2) * (0.6 + 0.4 * u) * (Math.sin(q * 40) > 0.6 ? 0.85 : 1);
+    flor.push([4, k, u, q, 62 * s, 138 * s, 84 * s]);
+  }
+});
+for (let i = 0; i < 3600; i++) flor.push([5, azar(), azar() * 6.283, i % 6 ? 0 : 1, 0, 0, 0]);
+const NF = flor.length, N = Math.max(NS, NF);
+const rnd = Array.from({ length: N }, () => [azar(), azar(), azar()]);
+const sx = new Float32Array(NS), sy = new Float32Array(NS), sz = new Float32Array(NS), sb = new Float32Array(NS);
+
+function moverSobre(t, A) {
+  const f = Math.sin(A * 1.3) * 4, sube = suave((t - SALE) / 1.6), ab = suave(t / 0.95) * Math.PI;
+  const ey = -150 * sube + f * (1 - sube * 0.6), top = ey + EH;
+  const ly = mix(top - 6 - LH, top - 63, sube), co = Math.cos(ab);
+  for (let i = 0; i < NS; i++) {
+    const s = sobre[i], p = s[0];
+    let x = s[1], y, z = p === 0 ? 2 : p === 1 ? 0 : 3, b = 1;
+    if (p === 0) { y = ly + s[2]; if (y < ey - EH + 4) z = -99; }
+    else if (p < 3) y = ey + s[2];
+    else {
+      y = top - s[2] * co; z = co > 0 ? 4 : 1; b = co > 0 ? 0.75 + 0.25 * co : 0.62;
+      x *= 1 + 0.1 * Math.sin(ab) * s[2] / 108;
+      if (p === 4) z = co > 0 ? 5 : 0.5;
+    }
+    sx[i] = x; sy[i] = y; sz[i] = z; sb[i] = b;
+  }
+  return ly;
+}
+
+const PF = [0, 1].map(() => new Float32Array(65 * 3));
+const tallo = k => [Math.sin(k * 2.4) * 9 - 4 * k, -236 + k * 262];
+function lirio(t, A, volar) {
+  const b = suave((t - FLORECE) / 3.6), esc = 122 * (0.8 + 0.2 * b);
+  const tau = mix(1.32, 0.66, b) + Math.sin(A * 0.7) * 0.03, yaw = Math.sin(A * 0.5) * 0.24 - 0.12;
+  const ct = Math.cos(tau), st = Math.sin(tau), cy = Math.cos(yaw), syw = Math.sin(yaw), [bx, by] = tallo(1);
+  // perfil de cada pétalo: cómo se curva de la base a la punta
+  PF.forEach((a, k) => {
+    const bb = suave((t - FLORECE - (k ? 0.5 : 0)) / 3.1);
+    let r = 0.05, z = 0;
+    for (let i = 0; i <= 64; i++) {
+      const u = i / 64, th = mix(mix(1.32, 1.8, u), mix(1.2, k ? -0.75 : -0.95, suave(u * 1.05)), bb);
+      a[i * 3] = r; a[i * 3 + 1] = z; a[i * 3 + 2] = th;
+      r = Math.max(0.03, r + Math.cos(th) * 1.32 / 64); z += Math.sin(th) * 1.32 / 64;
+    }
+  });
+  const cup = mix(1.5, 0.5, b), wa = [mix(0.17, 0.225, b), mix(0.2, 0.33, b)];
+  for (let i = 0; i < N; i++) {
+    const q = flor[i % NF], p = q[0];
+    if (i >= NF && !volar) break;
+    let x, y, z, l = 1, r = q[4], gr = q[5], bl = q[6], local = p < 3, nx = 0, ny = 0, nz = 0;
+    if (p === 0) {
+      const k = q[1] & 1, a = PF[k], u = q[2], v = q[3], j = (u * 64 | 0) * 3, fr = u * 64 % 1, th = mix(a[j + 2], a[j + 5], fr);
+      const an = q[1] * 1.0472 + 0.26, ca = Math.cos(an), sa = Math.sin(an), w = wa[k] * anchoP(u), s = v * w;
+      const on = 0.035 * Math.sin(u * 17 + q[1] * 2 + v) * v * v * b, h = cup * v * v * w + on + k * 0.012;
+      const cth = Math.cos(th), sth = Math.sin(th), rr = mix(a[j], a[j + 3], fr) - sth * h;
+      x = rr * ca - s * sa; y = rr * sa + s * ca; z = mix(a[j + 1], a[j + 4], fr) + cth * h;
+      const c2 = 2 * cup * v * 0.8;
+      nx = -sth * ca + sa * c2; ny = -sth * sa - ca * c2; nz = cth;
+      const m = Math.hypot(nx, ny, nz); nx /= m; ny /= m; nz /= m;
+      l = 0.5 + 0.5 * suave(u * 2.6);
+    } else {
+      const s = q[1], an = s * 1.0472 + 0.8, ex = s ? 0.3 * b : 0.05, zz = (s ? 0.86 : 1.0) * (0.45 + 0.55 * b);
+      const u = p === 1 ? q[2] : 1, rad = ex * Math.pow(u, 1.7);
+      x = Math.cos(an) * rad; y = Math.sin(an) * rad + (s ? 0 : 0.06 * u * u * b); z = 0.05 + zz * u;
+      if (p === 1) { const w = s ? 0.009 : 0.014 + (u > 0.95 ? 0.022 : 0); x += Math.cos(q[3]) * w; y += Math.sin(q[3]) * w; l = 0.55 + 0.5 * u; }
+      if (p === 2) { const a = q[2], w = 0.026 * Math.sqrt(1 - a * a); x += -Math.sin(an) * a * 0.085 + Math.cos(q[3]) * w; y += Math.cos(an) * a * 0.085; z += Math.sin(q[3]) * w; l = 0.9 + 0.35 * Math.sin(q[3]); }
+    }
+    if (local) {
+      const Y = y * ct + z * st, Z = z * ct - y * st, X = x * cy + Z * syw, Z2 = Z * cy - x * syw;
+      if (p === 0) {
+        const NY = ny * ct + nz * st, NZ = nz * ct - ny * st, NX = nx * cy + NZ * syw, N2 = NZ * cy - nx * syw;
+        const d = -0.4 * NX + 0.55 * NY + 0.73 * N2;
+        l *= d > 0 ? 0.42 + 0.74 * d : 0.32 - 0.22 * d;
+      }
+      const pr = 5 / (5 - Z2);
+      x = bx + X * esc * pr; y = by + Y * esc * pr; z = 20 + Z2;
+    } else if (p === 3) {
+      const [cx, yy] = tallo(q[1]); x = cx + Math.cos(q[2]) * 3.7; y = yy; z = 5 + Math.sin(q[2]);
+      l = 0.6 - 0.45 * Math.cos(q[2] + 0.6);
+    } else if (p === 4) {
+      const [lado, k, L, al] = HOJAS[q[1]], [cx, yy] = tallo(k), u = q[2], m = Math.sin(A * 0.8 + q[1]) * 2 * u;
+      x = cx + lado * (L * u * 0.86); y = yy + L * (al * Math.sin(u * 2.3) * 0.75) + q[3] * 11 + m; z = 6 + u * 0.3;
+    } else {
+      // un botón cerrado, esperando su turno
+      const u = q[1], [cx, yy] = tallo(0.55);
+      if (q[3]) { x = cx + 82 * u + Math.cos(q[2]) * 2; y = yy + 26 * Math.pow(u, 2.2) + Math.sin(q[2]) * 2; z = 4; r = 62; gr = 128; bl = 78; }
+      else {
+        const w = 11.5 * Math.pow(Math.sin(Math.PI * Math.pow(0.03 + u * 0.95, 0.8)), 0.75), c = Math.cos(q[2]);
+        x = cx + 82 + u * 17 + c * w; y = yy + 24 + u * 66; z = 4.5 + Math.abs(Math.sin(q[2]));
+        const k = suave(u * 1.8); r = mix(96, 226, k); gr = mix(120, 78, k); bl = mix(78, 124, k);
+        l = (0.72 - 0.35 * c) * (Math.abs(Math.cos(q[2] * 1.5 + 0.4)) < 0.16 ? 0.6 : 1);
+      }
+    }
+    r *= l; gr *= l; bl *= l;
+    if (volar) {
+      const h = rnd[i], j = i % NS, s = sobre[j];
+      if (sz[j] < 0 && i >= NF) continue;
+      const e = suave((t - VUELA - h[0] * 0.75 - (sy[j] + 245) / 900) / 1.75);
+      if (e <= 0) { if (i < NS && sz[j] > -9) punto(sx[j], sy[j], sz[j], s[3] * sb[j], s[4] * sb[j], s[5] * sb[j]); continue; }
+      if (e >= 1) { if (i >= NF) continue; }
+      else {
+        const ar = Math.sin(Math.PI * e), an = h[1] * 6.283 + e * 3.4, am = ar * (18 + h[2] * h[2] * 120);
+        x = mix(sx[j], x, e) + Math.cos(an) * am; y = mix(sy[j], y, e) + Math.sin(an) * am * 0.8 + ar * 20;
+        const br = 1 + ar * 0.45;
+        r = mix(s[3] * sb[j], r, e) * br; gr = mix(s[4] * sb[j], gr, Math.min(1, e * 1.6)) * br; bl = mix(s[5] * sb[j], bl, e) * br;
+        if (e < 0.9) z = 30 + h[0];
+      }
+    }
+    punto(x, y, z, r, gr, bl);
+  }
+}
+
+// ---------- pétalos que caen y polvo ----------
+const caen = Array.from({ length: 24 }, () => [azar(), azar(), azar(), azar()]);
+const polvo = Array.from({ length: 60 }, () => [azar(), azar(), azar()]);
+function petalos(A, frente) {
+  for (const [a, b, c, d] of caen) {
+    if ((c > 0.72) !== frente) continue;
+    const y = ((b + A * (0.022 + c * 0.03)) % 1.15 - 0.07) * H, x = a * W + Math.sin(A * 0.6 + d * 9) * 24 * U, s = (3 + c * 6) * U;
+    g.save(); g.translate(x, y); g.rotate(A * (d - 0.5) * 1.4 + d * 6); g.scale(1, 0.45 + 0.4 * Math.sin(A * 1.1 + d * 20));
+    g.globalAlpha = 0.35 + c * 0.4; g.fillStyle = d > 0.5 ? "#a81c48" : "#e0688f";
+    g.beginPath(); g.moveTo(0, s); g.bezierCurveTo(s * 1.2, 0, s * 0.7, -s, 0, -s * 0.7); g.bezierCurveTo(-s * 0.7, -s, -s * 1.2, 0, 0, s); g.fill(); g.restore();
+  }
+  g.globalAlpha = 1;
+}
+
+// ---------- el código real de esta página, corriendo abajo ----------
+const PAL = /(\/\/.*$)|("[^"]*")|\b(const|let|function|for|if|else|return|while|true)\b|(\d+\.?\d*)/g;
+const lineas = document.getElementById("src").textContent.split("\n").filter(l => l.trim()).slice(12).map(l => l.slice(0, 62));
+function codigo(t, A) {
+  const y0 = H * 0.36 + 262 * U, fs = 9.5 * U, lh = fs * 1.45, alto = H - y0 - (t > FIN ? 74 : 16);
+  if (alto < 40 || (t <= -1 && inicio === null && !self.carta.parar)) return;
+  const x0 = OX - 172 * U, n = Math.floor(alto / lh), fin = t > FIN - 2.2, k = cl((t - FIN + 2.2) / 1.6);
+  g.font = `${fs}px "Courier Prime",Courier,monospace`; g.textAlign = "left"; g.textBaseline = "top";
+  const pos = Math.max(0, Math.min(t, FIN - 2.2)) * 7, base = Math.floor(pos), fr = pos - base, cw = g.measureText("0").width;
+  for (let i = 0; i <= n; i++) {
+    const y = y0 + (i - fr) * lh, s = lineas[(base + i) % lineas.length], f = cl(i / 3) * cl((n - i) / 3) * (fin ? 1 - k : 1);
+    if (y < y0 - lh) continue;
+    let u = 0;
+    const pinta = (txt, c) => { g.globalAlpha = f * 0.62; g.fillStyle = c; g.fillText(txt, x0 + u * cw, y); u += txt.length; };
+    let last = 0;
+    for (const m of s.matchAll(PAL)) {
+      pinta(s.slice(last, m.index), "#a98f98");
+      pinta(m[0], m[1] ? "#6f8a78" : m[2] ? "#e9b7a0" : m[3] ? "#e0567f" : "#d9a3c4"); last = m.index + m[0].length;
+    }
+    pinta(s.slice(last), "#a98f98");
+  }
+  if (fin) {
+    const m = Math.floor((t - FIN + 1.4) * 12);
+    if (m > 0) { g.globalAlpha = 1; g.textAlign = "center"; g.font = `700 ${18 * U}px "Courier Prime",Courier,monospace`; g.fillStyle = "#ffc4d6";
+      g.fillText(FINAL.slice(0, m) + (m < FINAL.length || A % 1 < 0.5 ? "_" : " "), OX, y0 + alto / 2 - 9 * U); }
+  }
+  g.globalAlpha = 1;
+}
+
+function texto(t, ly) {
+  let m = Math.floor((t - ESCRIBE) * LETRAS); if (m <= 0) return;
+  g.globalAlpha = 1 - cl((t - VUELA) / 0.35); if (!g.globalAlpha) return;
+  g.fillStyle = "#4a0a20"; g.textAlign = "left"; g.textBaseline = "alphabetic";
+  let y = ly + LH - 50;
+  const linea = (s, f) => {
+    g.font = f; const x = OX - g.measureText(s).width / 2, v = s.slice(0, Math.max(0, m));
+    if (m > 0) { g.fillText(v, x, OY - y * U); if (m < s.length) g.fillRect(x + g.measureText(v).width + 2, OY - (y + 13) * U, 2 * U, 17 * U); }
+    m -= s.length;
+  };
+  for (const s of CARTA) { linea(s, `400 ${19.5 * U}px "Courier Prime",Courier,monospace`); y -= 31; }
+  y -= 13; linea(CIERRE, `700 ${31 * U}px "Courier Prime",Courier,monospace`);
+  g.globalAlpha = 1;
+}
+
+function dibujar(t, A) {
+  g.fillStyle = "#080305"; g.fillRect(0, 0, W * D, H * D);
+  g.setTransform(D, 0, 0, D, 0, 0);
+  const halo = g.createRadialGradient(OX, OY, 0, OX, OY, 300 * U);
+  halo.addColorStop(0, "#2a0a17"); halo.addColorStop(1, "#08030500"); g.fillStyle = halo; g.fillRect(0, 0, W, H);
+  for (const [a, b, c] of polvo) { g.globalAlpha = 0.15 + 0.5 * Math.max(0, Math.sin(A * (0.5 + c) + c * 40)); g.fillStyle = "#ffdbe5"; g.fillRect(a * W, ((b - A * 0.004 * (1 + c)) % 1 + 1) % 1 * H, 1.5 * U, 1.5 * U); }
+  petalos(A, false);
+  buf.fill(0); zb.fill(-1);
+  let ly = 0; const volar = t < VUELA + 3.4;
+  if (volar) ly = moverSobre(t, A);
+  if (t < VUELA) { for (let i = 0; i < NS; i++) if (sz[i] >= 0) { const s = sobre[i], b = sb[i]; punto(sx[i], sy[i], sz[i], s[3] * b, s[4] * b, s[5] * b); } }
+  else lirio(t, A, volar);
+  og.putImageData(img, 0, 0);
+  g.drawImage(off, 0, 0, W, H);
+  // resplandor
+  tg.clearRect(0, 0, tiny.width, tiny.height); tg.drawImage(off, 0, 0, tiny.width, tiny.height);
+  g.globalCompositeOperation = "lighter"; g.globalAlpha = t < VUELA ? 0.03 : 0.11; g.imageSmoothingEnabled = true;
+  g.drawImage(tiny, 0, 0, W, H); g.drawImage(tiny, -8 * U, -8 * U, W + 16 * U, H + 16 * U);
+  g.globalCompositeOperation = "source-over"; g.globalAlpha = 1;
+  if (t < VUELA + 0.4) texto(t, ly);
+  codigo(t, A); petalos(A, true);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+const abrir = document.getElementById("open"), otra = document.getElementById("again");
+let inicio = null, antes = 0;
+self.carta = { dibujar, FIN, parar: false };
+function cuadro(ahora) {
+  if (self.carta.parar) return;
+  requestAnimationFrame(cuadro);
+  if (ahora - antes < 30) return;
+  antes = ahora;
+  const t = inicio === null ? -1 : (ahora - inicio) / 1000;
+  otra.hidden = t < FIN + 0.6;
+  dibujar(t, ahora / 1000);
+}
+const empezar = () => { inicio = performance.now(); abrir.hidden = true; otra.hidden = true; };
+abrir.addEventListener("click", empezar); otra.addEventListener("click", empezar);
+addEventListener("resize", medir); medir(); requestAnimationFrame(cuadro);
+}
+</script>
+</body>
+</html>
